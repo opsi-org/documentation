@@ -143,7 +143,7 @@ To activate the `opsi-background-install` extension, you must do the following:
 
 * Install a license for the extension.
 
-* Set the config `opsi-script.backgroundinstall.backgroundinstall_enabled` to *`true`*.
+* Set the config `opsi-script.backgroundinstall.active` to *`true`*.
 
 [[opsi-manual-background-install-sequence]]
 
@@ -155,7 +155,7 @@ and therefore no further checks are necessary
 and the action request is executed.
 
 . background install enabled ? +
-If the Config `opsi-script.backgroundinstall.backgroundinstall_enabled` *is not set to `true`*,
+If the Config `opsi-script.backgroundinstall.active` *is not set to `true`*,
 this extension is not activated and the action request is continued without further checking.
 
 . Is a license for `opsi-background-install` installed ? +
@@ -166,7 +166,7 @@ and the action request is continued without further checking. +
 
 . Is there a meta data file ? +
 If no, then the installation is moved (`deferred`). There is a corresponding warning in the log.
-An opsi product can be moved as often as required for this reason. I.e. MAXDEFER does not apply here. +
+An opsi product can be moved as often as required for this reason. I.e. MAX_DEFER does not apply here. +
 This also means: All opsi products which you have not yet provided with a corresponding metadata file cannot be installed in a `Background Install Situation`.
 
 . Creation of the `List of critical processes`. +
@@ -188,11 +188,11 @@ If no, the DEFAULT_ACTION (usually = `defer`) is selected.
 If there is no response from the user within the DIALOG_TIMEOUT (usually = `60` seconds), the DEFAULT_ACTION (usually = `defer`) is selected.
 
 . `recheck` selected +
-If `recheck` has been selected more than MAXRECHECK (3) in succession, the option `recheck` is no longer offered and the DEFAULT_ACTION is now MAXRECHECK_ACTION (`defer`).
+If `recheck` has been selected more than MAX_RECHECK (3) in succession, the option `recheck` is no longer offered and the DEFAULT_ACTION is now MAX_RECHECK_ACTION (`defer`).
 
 
 . `defer` selected +
-If `defer` has been selected more than MAXDEFER (5) in succession, the option `defer` is no longer offered and the DEFAULT_ACTION is now MAXDEFER_ACTION (`kill`).
+If `defer` has been selected more than MAX_DEFER (5) in succession, the option `defer` is no longer offered and the DEFAULT_ACTION is now MAX_DEFER_ACTION (`kill`).
 
 . `kill` selected +
 If `kill` is selected, opsi-script shuts down the interfering process(es) and the action request is continued.
@@ -207,9 +207,9 @@ image::opsi-modules:osd_critical_programs_dlg_en.png["Dialog: `Quit programs`", 
 The defaults and how they can be configured via Configs `Hostparameter`. +
 The configs can be found under: `opsi-script.backgroundinstall`:
 
-* backgroundinstall_enabled (default initially false) +
+* active (default initially false) +
 This default value can be overwritten with the config
-`opsi-script.backgroundinstall.backgroundinstall_enabled`.
+`opsi-script.backgroundinstall.active`.
 
 * Default after timeout is defer ('Defer Installation') +
 (DEFAULT_ACTION=defer) +
@@ -221,26 +221,40 @@ This default value can be overwritten with the Config
 DIALOG_TIMEOUT = 0 means no interactivity, +
 the DEFAULT_ACTION is executed directly. +
 This default value can be overwritten with the config
-`opsi-script.backgroundinstall.dialogtimeout`.
+`opsi-script.backgroundinstall.dialog_timeout`.
 
 
-* After 3 rechecks in a row, MAXRECHECK_ACTION is selected +
-(MAXRECHECK=3) +
+* After 3 rechecks in a row, MAX_RECHECK_ACTION is selected +
+(MAX_RECHECK=3) +
 This default value can be overwritten with the config
-`opsi-script.backgroundinstall.maxrecheck`.
+`opsi-script.backgroundinstall.max_recheck`.
 
-* The default for MAXRECHECK_ACTION=defer +
+* The default for MAX_RECHECK_ACTION=defer +
 This default value can be overwritten with the Config
-`opsi-script.backgroundinstall.maxrecheck_action`.
+`opsi-script.backgroundinstall.max_recheck_action`.
 
- * After 5 times defer in a row, MAXDEFER_ACTION is selected +
-(MAXDEFER=5) +
+ * After 5 times defer in a row, MAX_DEFER_ACTION is selected +
+(MAX_DEFER=5) +
 This default value can be overwritten with the Config
-`opsi-script.backgroundinstall.maxdefer`.
+`opsi-script.backgroundinstall.max_defer`.
 
-* The default for MAXDEFER_ACTION=kill +
+* The default for MAX_DEFER_ACTION=kill +
 This default value can be overwritten with the config
-`opsi-script.backgroundinstall.maxdefer_action`.
+`opsi-script.backgroundinstall.max_defer_action`.
+
+NOTE: If these configs do not yet exist, 
+(e.g. in the pilot phase) +
+can be created with the following command line commands: +
+[source,shell]
+----
+opsi-cli jsonrpc execute config_createBool opsi-script.backgroundinstall.active "bg-active" false
+opsi-cli jsonrpc execute config_createUnicode opsi-script.backgroundinstall.default_action "bg-default_action" '["defer", "recheck", "kill"]' "defer" "false" "false"
+opsi-cli jsonrpc execute config_createUnicode opsi-script.backgroundinstall.dialog_timeout "bg-dialog_timeout" "60" "60"
+opsi-cli jsonrpc execute config_createUnicode opsi-script.backgroundinstall.max_recheck "bg-max_recheck" "3" "3"
+opsi-cli jsonrpc execute config_createUnicode opsi-script.backgroundinstall.max_recheck_action "bg-max_recheck_action" '["defer", "recheck", "kill"]' "defer" "false" "false"
+opsi-cli jsonrpc execute config_createUnicode opsi-script.backgroundinstall.max_defer "bg-max_defer" "5" "5"
+opsi-cli jsonrpc execute config_createUnicode opsi-script.backgroundinstall.max_defer_action "bg-max_defer_action" '["defer", "recheck", "kill"]' "kill" "false" "false"
+----
 
 [[opsi-manual-background-install-meta-data]]
 == The metadata file: `opsi-meta-data.toml`.
@@ -399,7 +413,9 @@ If the `Create background info file` button is pressed, an attempt is first made
 . For this purpose, an `opsi-setup-detector project file` 
 (*.osd) is requested. You can cancel the dialog if such a file does not exist.
 In this case, you will be asked for an existing `control file` (control, control.toml).
-You can cancel the dialog if you do not want to use such a file or if it does not exist. 
+You can cancel the dialog if you do not want to use such a file or if it does not exist. +
+The information from the project or control file may be used to detect the operating system architecture 
+and the package number.
 
 The `Product Configuration 3` screen is then displayed.
 
@@ -410,5 +426,7 @@ The mask is filled in exactly as described in xref:background-install.adoc#opsi-
 
 If everything is filled in correctly, select the `CLIENT_DATA` directory of the opsi product via the `Save file` button 
 and save the `opsi-meta-data.toml` file there. +
+In this case, the package number of the product is also increased by one
+and an entry is made in the `changelog.md`. +
 The product must then be rebuilt (`opsi-make-package`) and installed. +
 The metadata of the opsi product is now available.
