@@ -1,14 +1,14 @@
 
 = Health Check & Monitoring
 
-opsi offers a health check that checks the operating status of the opsi server. This health check can be called up via the web interface of the opsi server, for example. The health check checks the functionality and provides an overview of the status of the various components of the opsi server.
+OPSI offers a health check that checks the operating status of the OPSI server. This health check can be called up via the web interface of the OPSI server, for example. The health check checks the functionality and provides an overview of the status of the various components of the OPSI server.
 
-The health check can be integrated into a monitoring system in order to monitor the status of the opsi server.
+The health check can be integrated into a monitoring system in order to monitor the status of the OPSI server.
 
 [[server-components-opsiconfd-health-check]]
 == Health Check
 
-The `opsiconfd` provides a health check that can check various settings and versions of opsi components and thus provide information on possible problems. The health check can be started in different ways. All variants obtain their data from the API call `service_healthCheck`. The opsi API returns the data in JSON format. Such a JSON file is particularly useful for support requests.
+The `opsiconfd` provides a health check that can check various settings and versions of OPSI components and thus provide information on possible problems. The health check can be started in different ways. All variants obtain their data from the API call `service_healthCheck`. The OPSI API returns the data in JSON format. Such a JSON file is particularly useful for support requests.
 
 One way to start a health check is via the admin page, _RPC interface_ tab (see section xref:server:components/opsiconfd.adoc#server-components-opsiconfd-admin-page-rpc-interface[RPC Interface]). The WebGUI also provides quick access to the xref:gui:webgui/userguide-system.adoc#opsi-manual-opsiwebgui-system-healthcheck[Health-Check]. On the command line, the call is made via the command `opsiconfd health-check`. The parameter `--help` is used to display a help text; `opsiconfd health-check --documentation` displays a description of all checks. Without further options, the check runs once and writes its results to stdout.
 
@@ -18,7 +18,7 @@ The `checks` and `skip-checks` can also be configured in `/etc/opsi/opsiconfd.co
 You can start the health check in the terminal.
 image::server:opsi-health-check.png[“You can start the health check in the terminal.”, width=800, pdfwidth=80%]
 
-TIP: The health check can also be started with the command-line tool `opsi-cli` (see section xref:server:components/commandline.adoc#server-components-opsi-cli-commands-support[*opsi-cli support*]). Quick access to a terminal on the opsi server is provided by the admin page via the _Terminal_ tab (see section xref:server:components/opsiconfd.adoc#server-components-opsiconfd-admin-page-terminal[opsiconfd Terminal]).
+TIP: The health check can also be started with the command-line tool `opsi-cli` (see section xref:server:components/commandline.adoc#server-components-opsi-cli-commands-support[*opsi-cli support*]). Quick access to a terminal on the OPSI server is provided by the admin page via the _Terminal_ tab (see section xref:server:components/opsiconfd.adoc#server-components-opsiconfd-admin-page-terminal[opsiconfd Terminal]).
 
 
 === Output formats
@@ -79,11 +79,11 @@ Here is an example:
 
 [source,console]
 ----
-cp /usr/share/opsiconfd/opsi_checkmk /usr/lib/check_mk_agent/local/7200/opsi_check
-chmod +x /usr/lib/check_mk_agent/local/7200/opsi_check
+cp /usr/share/opsiconfd/opsi_checkmk /usr/lib/check_mk_agent/local/600/opsi_check
+chmod +x /usr/lib/check_mk_agent/local/600/opsi_check
 ----
 
-In this case, the check results are updated every 7200 seconds (2 hours).
+In this case, the check results are updated every 600 seconds (10 minutes).
 The documentation for the Checkmk local checks can be found here: https://docs.checkmk.com/latest/de/localchecks.html
 
 With the parameters `--checks` or `--skip-checks` the checks can be customized in the opsi-check script (see section xref:server:components/monitoring.adoc#server-components-opsiconfd-health-check[Health-Check]).
@@ -99,7 +99,7 @@ cp /usr/share/opsiconfd/opsi_nagios /usr/lib/nagios/plugins/opsi_check
 chmod +x /usr/lib/nagios/plugins/opsi_check
 ----
 
-The check script can be passed a parameter to execute the desired health check. The parameters correspond to the IDs of the opsi checks. For example:
+The check script can be passed a parameter to execute the desired health check. The parameters correspond to the IDs of the OPSI checks. For example:
 [source,console]
 ----
 opsi_check mysql
@@ -149,6 +149,90 @@ Set the timeout for the item to 10 seconds.
 
 For alerting, set up triggers that evaluate the text of the item.
 You should check whether the result starts with `OK`, `WARNING`, or `CRITICAL` to correctly recognize the status.
+
+[[server-components-opsiconfd-monitoring-downtimes]]
+== Monitoring Integration: Setting and Removing Downtimes
+
+`opsiconfd` can create and remove downtimes for hosts and services in a monitoring system. This feature is part of the xref:opsi-modules:modules.adoc[OPSI extension] https://opsi.org/en/product/extensions/#monitoring-connector[Monitoring Connector]. Currently only Checkmk is supported; further systems are planned. If you are interested in support for other monitoring systems, please contact us.
+
+With opsi-script, downtimes can be set for individual services or for the entire host, for example to avoid alarms while installing updates.
+
+=== Features
+
+* *New RPC methods:* `monitoring_setDowntime`, `monitoring_removeDowntime`, `monitoring_getDowntimes`, `monitoring_getInfo` and `monitoring_checkConnection`.
+* *Use by OPSI clients:* Clients can set and remove downtimes for themselves using opsi-script.
+* *Automatic end:* When setting a downtime, a duration must be specified (maximum 14400 seconds; the maximum is configurable). If a script aborts, the downtime ends automatically and the problem is displayed in the monitoring again afterwards.
+* *Security:* Clients may only manage downtimes for their own host. Only downtimes created by OPSI itself are removed (recognizable by the comment prefix).
+* *Host name in the monitoring:* By default, the client ID (FQDN) is used. The configuration `monitoring.host_name` can be used to specify a different name for each host. Only administrators may change this configuration.
+
+=== Setup
+
+Activation and credentials are configured in `/etc/opsi/backends/monitoring.conf`. The module `monitoring` is required (see xref:opsi-modules:modules.adoc[OPSI Extensions]). Existing `acl.conf` files are automatically extended with the new entries during setup.
+
+=== Example: Use in an opsi-script product
+
+The following example sets a downtime for the entire host and for the service `nginx` and removes them again. The calls are made via `OpsiServiceCall` sections.
+
+[source,opsiscript]
+----
+comment "Set monitoring downtime for host"
+DefStringList $ServiceResult$
+Set $ServiceResult$ = getReturnListFromSection('OpsiServiceCall_set_host_downtime')
+DefVar $downtimeIds$ = jsonAsObjectGetValueByKey(takeString(0, $ServiceResult$), "downtimeIds")
+if ($downtimeIds$ = "")
+	LogError "Failed to set monitoring downtime"
+	isFatalError "Failed to set monitoring downtime"
+endif
+
+...
+
+comment "Remove monitoring downtime for host"
+OpsiServiceCall_remove_host_downtime
+
+...
+
+comment "Set monitoring downtime for service nginx"
+OpsiServiceCall_set_nginx_downtime
+
+...
+
+comment "Remove monitoring downtime for service nginx"
+OpsiServiceCall_remove_nginx_downtime
+
+...
+
+[OpsiServiceCall_set_host_downtime]
+; Set a downtime for the entire host, not just specific services.
+"method":"monitoring_setDowntime"
+"params":[
+	'1800',
+	'"System update"',
+]
+
+[OpsiServiceCall_remove_host_downtime]
+; Only downtimes created by OPSI are removed.
+"method":"monitoring_removeDowntime"
+"params":[
+]
+
+[OpsiServiceCall_set_nginx_downtime]
+; Set a downtime for the service nginx only.
+"method":"monitoring_setDowntime"
+"params":[
+	'60',
+	'"Update nginx"',
+	'["nginx"]',
+]
+
+[OpsiServiceCall_remove_nginx_downtime]
+"method":"monitoring_removeDowntime"
+"params":[
+	'null',
+	'["nginx"]',
+]
+----
+
+The first parameter of `monitoring_setDowntime` is the duration in seconds, the second is the comment, and the optional third is a list of services. Without a service list, the downtime applies to the entire host.
 
 == Downtime
 
