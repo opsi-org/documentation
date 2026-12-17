@@ -1,0 +1,96 @@
+////
+; Copyright (c) uib GmbH (uib.de)
+; This documentation is owned by uib
+; and published under the German Creative Commons BY-SA license.
+; See https://creativecommons.org/licenses/by-sa/3.0/
+////
+
+:Author:    uib GmbH
+:Email:     info@uib.de
+:Date:      15.12.2026
+:Revision:  4.3
+:toclevels: 6
+
+= OPSI-Web-Kiosk Administrator Guide (Preview)
+
+[NOTE]
+====
+This guide is for administrators. For instructions for kiosk users, see the xref:web-kiosk.adoc[User Guide].
+====
+
+This guide explains installation, product access, security, and optional branding.
+
+[[opsi-web-kiosk-admin-prerequisites]]
+== Prerequisites
+
+* An OPSI config server with `opsiconfd` version 4.3.65.1 or newer.
+* The latest opsi-client-agent must be installed on each managed client. Web Kiosk launch support requires `opsiclientd` 4.3.29.0 or later.
+* A current browser on each managed client.
+
+[[opsi-web-kiosk-admin-install]]
+== Install or update the add-on
+
+. Download the `opsi-web-kiosk.zip` add-on package from https://tools.43.opsi.org/experimental/.
+. Open the `opsiconfd` admin page at `\https://<opsi-server>:4447/admin/#addons`.
+. Upload and install the ZIP file as an add-on on the *Addons* page. For details, see the `opsiconfd` documentation for xref:server:components/opsiconfd.adoc#server-components-opsiconfd-admin-page-addons[managing add-ons].
+
+[[opsi-web-kiosk-admin-access]]
+== Configure product access
+
+Use these host settings to choose which software appears in the kiosk and which actions clients can run:
+
+[options="header"]
+|===
+|Setting |Purpose
+|`software-on-demand.product-group-ids`
+|Selects the product groups shown in the client's catalog.
+|`software-on-demand.installation-now-button`
+|Controls whether users can ask the client to process queued actions immediately.
+|`control_server.kiosk_api_active`
+|Enables the `/webkiosk/*` launch routes and shortcut in `opsiclientd`. It defaults to `true`.
+|===
+
+[[opsi-web-kiosk-branding]]
+== Configure custom branding
+
+The add-on reads branding at runtime from `/var/lib/opsiconfd/webkiosk/brand`. This directory is separate from the add-on package, so branding files are kept during add-on upgrades and do not need to be rebuilt. To use a different directory, set `OPSI_WEBKIOSK_BRAND_DIR` in the `opsiconfd` environment and restart `opsiconfd`.
+
+Place `brand.json` and the logo image files in `/var/lib/opsiconfd/webkiosk/brand/` (or in the directory configured with `OPSI_WEBKIOSK_BRAND_DIR`). The logo files must be present on the server's filesystem in that directory.
+
+In `brand.json`, `logoSrc` and `darkLogoSrc` are browser URL paths, not filesystem paths or bare filenames. The add-on serves the branding directory at `/addons/webkiosk/brand/`, so keep this URL prefix and append each logo filename. For example, `/addons/webkiosk/brand/logo.svg` refers to `/var/lib/opsiconfd/webkiosk/brand/logo.svg`.
+
+[source,json]
+----
+{
+  "projectName": "Example Software",
+  "organizationName": "Example Corporation",
+  "projectFontFamily": "Arial, sans-serif",
+  "logoSrc": "/addons/webkiosk/brand/logo.svg",
+  "darkLogoSrc": "/addons/webkiosk/brand/logo-dark.svg",
+  "primaryColor": "#007f86",
+  "primaryHoverColor": "#005c62"
+}
+----
+
+* Supported logo formats are `.svg`, `.png`, `.jpg`, `.jpeg`, and `.webp`. Use `darkLogoSrc` for a logo designed for dark mode.
+* Use six-digit hexadecimal values (`#RRGGBB`) for colors. Project names, organization names, and font families can contain up to 80 characters.
+* When no logo is configured, `projectName` is shown as text. When a logo is configured, `projectName` is used as its alternative text instead of being shown beside it. The optional `organizationName` is displayed beneath the branding in either case. The names may differ; omit `organizationName` if you do not want a separate organization label.
+
+Unsupported or invalid values are ignored. If `brand.json` is missing or invalid, the built-in OPSI branding is used. Reload the kiosk page after changing the branding file or logos.
+
+.Example custom branding in dark theme (list view)
+image::gui:web-kiosk/kiosk-custom-brand-dark.png["OPSI-Web-Kiosk with Example Corporation branding in dark theme and list view", width=1200]
+
+[[opsi-web-kiosk-admin-security]]
+== How the kiosk works and security
+
+The add-on in `opsiconfd` serves the kiosk. `opsiclientd` authenticates as the managed client and requests a one-use launch ticket, which the browser exchanges for a session. The add-on limits catalog data and software requests to that client. The ticket expires after 30 seconds; the session expires after four hours, is not extended by use, and ends when the user logs out.
+
+The kiosk communicates only with its OPSI server, and other websites cannot embed it. Its Content Security Policy (CSP) restricts scripts and network connections to the server. The add-on generates the policy when it loads, including hashes for the page's embedded scripts.
+
+[[opsi-web-kiosk-admin-troubleshooting]]
+== Troubleshooting
+
+* **The Web Kiosk shortcut is missing:** Check that `control_server.kiosk_api_active` is enabled and that the client has a supported `opsiclientd` version. Restart `opsiclientd` after changing its settings.
+* **Products are missing:** Check that the client has product groups assigned and that `software-on-demand.product-group-ids` selects them.
+* **The page is blank after an add-on update:** Refresh the kiosk and check the browser console. A CSP mismatch can make the browser block scripts and leave the page blank. If you see CSP errors, reinstall the add-on through *Addons* or restart `opsiconfd`.

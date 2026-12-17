@@ -1,0 +1,96 @@
+////
+; Copyright (c) uib GmbH (uib.de)
+; Diese Dokumentation ist Eigentum der uib
+; und wird unter der Creative-Commons-Lizenz BY-SA veröffentlicht.
+; Siehe https://creativecommons.org/licenses/by-sa/3.0/de/
+////
+
+:Author:    uib GmbH
+:Email:     info@uib.de
+:Date:      15.12.2026
+:Revision:  4.3
+:toclevels: 6
+
+= OPSI-Web-Kiosk Administrationshandbuch (Vorschau)
+
+[NOTE]
+====
+Dieses Handbuch richtet sich an Administratoren. Informationen zur Nutzung des Kiosks finden Sie im xref:web-kiosk.adoc[Benutzerhandbuch].
+====
+
+Dieses Handbuch beschreibt die Installation, den Produktzugriff, die Sicherheit und optionales Branding.
+
+[[opsi-web-kiosk-admin-prerequisites]]
+== Voraussetzungen
+
+* Ein OPSI-Configserver mit `opsiconfd` ab Version 4.3.65.1.
+* Auf jedem verwalteten Client muss der aktuelle opsi-client-agent installiert sein. Der Start des Web-Kiosks erfordert `opsiclientd` ab Version 4.3.29.0.
+* Ein aktueller Browser auf jedem verwalteten Client.
+
+[[opsi-web-kiosk-admin-install]]
+== Add-on installieren oder aktualisieren
+
+. Laden Sie das Add-on-Paket `opsi-web-kiosk.zip` von https://tools.43.opsi.org/experimental/ herunter.
+. Öffnen Sie die `opsiconfd`-Admin-Seite unter `\https://<opsi-server>:4447/admin/#addons`.
+. Laden Sie die ZIP-Datei auf der Seite *Addons* hoch und installieren Sie sie als Add-on. Einzelheiten finden Sie in der `opsiconfd`-Dokumentation zur xref:server:components/opsiconfd.adoc#server-components-opsiconfd-admin-page-addons[Verwaltung von Add-ons].
+
+[[opsi-web-kiosk-admin-access]]
+== Produktzugriff konfigurieren
+
+Mit diesen Host-Parametern legen Sie fest, welche Software im Kiosk erscheint und welche Aktionen Clients ausführen können:
+
+[options="header"]
+|===
+|Einstellung |Zweck
+|`software-on-demand.product-group-ids`
+|Legt fest, welche Produktgruppen im Katalog des Clients angezeigt werden.
+|`software-on-demand.installation-now-button`
+|Steuert, ob Benutzer den Client auffordern können, ausstehende Aktionen sofort zu verarbeiten.
+|`control_server.kiosk_api_active`
+|Aktiviert die `/webkiosk/*`-Startpfade und die Verknüpfung in `opsiclientd`. Standardwert ist `true`.
+|===
+
+[[opsi-web-kiosk-branding]]
+== Eigenes Branding konfigurieren
+
+Das Add-on liest das Branding zur Laufzeit aus `/var/lib/opsiconfd/webkiosk/brand`. Dieses Verzeichnis ist vom Add-on-Paket getrennt. Branding-Dateien bleiben daher bei Add-on-Aktualisierungen erhalten und müssen nicht neu erstellt werden. Wenn Sie ein anderes Verzeichnis verwenden möchten, setzen Sie `OPSI_WEBKIOSK_BRAND_DIR` in der `opsiconfd`-Umgebung und starten Sie `opsiconfd` neu.
+
+Legen Sie `brand.json` und die Logodateien auf dem Server im Verzeichnis `/var/lib/opsiconfd/webkiosk/brand/` ab (oder im mit `OPSI_WEBKIOSK_BRAND_DIR` festgelegten Verzeichnis).
+
+`logoSrc` und `darkLogoSrc` in `brand.json` sind Webpfade, keine Dateisystempfade oder einfachen Dateinamen. Das Add-on stellt das Branding-Verzeichnis unter `/addons/webkiosk/brand/` bereit. Verwenden Sie daher diesen URL-Präfix gefolgt vom Dateinamen. Zum Beispiel verweist `/addons/webkiosk/brand/logo.svg` auf die Datei `/var/lib/opsiconfd/webkiosk/brand/logo.svg`.
+
+[source,json]
+----
+{
+  "projectName": "Example Software",
+  "organizationName": "Example Corporation",
+  "projectFontFamily": "Arial, sans-serif",
+  "logoSrc": "/addons/webkiosk/brand/logo.svg",
+  "darkLogoSrc": "/addons/webkiosk/brand/logo-dark.svg",
+  "primaryColor": "#007f86",
+  "primaryHoverColor": "#005c62"
+}
+----
+
+* Unterstützte Logoformate sind `.svg`, `.png`, `.jpg`, `.jpeg` und `.webp`. Verwenden Sie `darkLogoSrc` für ein Logo, das für den dunklen Modus geeignet ist.
+* Farben müssen als sechsstellige Hexadezimalwerte (`#RRGGBB`) angegeben werden. Projekt- und Organisationsnamen sowie Schriftfamilien dürfen höchstens 80 Zeichen enthalten.
+* Ohne Logo wird `projectName` als Text angezeigt. Wenn ein Logo angegeben ist, dient `projectName` als Alternativtext des Logos und erscheint nicht daneben. Der optionale Wert `organizationName` wird in beiden Fällen unter dem Branding angezeigt. Die Namen dürfen unterschiedlich sein. Lassen Sie `organizationName` weg, wenn keine separate Organisation angezeigt werden soll.
+
+Ungültige oder nicht unterstützte Werte werden ignoriert. Fehlt eine gültige `brand.json`, wird das OPSI-Standardbranding verwendet. Laden Sie die Kiosk-Seite neu, nachdem Sie die Branding-Datei oder Logos geändert haben.
+
+.Beispiel für eigenes Branding im dunklen Design (Listenansicht)
+image::gui:web-kiosk/kiosk-custom-brand-dark.png["OPSI-Web-Kiosk mit Example-Corporation-Branding im dunklen Design und in der Listenansicht", width=1200]
+
+[[opsi-web-kiosk-admin-security]]
+== Funktionsweise und Sicherheit
+
+Das Add-on in `opsiconfd` stellt den Kiosk bereit. `opsiclientd` authentifiziert sich als verwalteter Client und fordert ein einmal verwendbares Startticket an, das der Browser gegen eine Sitzung eintauscht. Das Add-on beschränkt Katalogdaten und Softwareanfragen auf diesen Client. Das Ticket läuft nach 30 Sekunden ab, die Sitzung nach vier Stunden. Sie wird durch die Nutzung nicht verlängert und endet bei der Abmeldung.
+
+Der Kiosk kommuniziert nur mit seinem OPSI-Server und kann nicht von anderen Websites eingebettet werden. Seine Content Security Policy (CSP) beschränkt Skripte und Netzwerkverbindungen auf den Server. Das Add-on erzeugt die Richtlinie beim Laden und ergänzt sie um Hashes der eingebetteten Skripte.
+
+[[opsi-web-kiosk-admin-troubleshooting]]
+== Problembehebung
+
+* **Die Web-Kiosk-Verknüpfung fehlt:** Prüfen Sie, ob `control_server.kiosk_api_active` aktiviert ist und der Client eine unterstützte `opsiclientd`-Version verwendet. Starten Sie `opsiclientd` nach Änderungen an den Einstellungen neu.
+* **Produkte fehlen:** Prüfen Sie, ob dem Client Produktgruppen zugewiesen sind und `software-on-demand.product-group-ids` diese Gruppen auswählt.
+* **Die Seite bleibt nach einem Add-on-Update leer:** Laden Sie die Kioskseite neu und prüfen Sie die Browserkonsole. Eine nicht zur Seite passende CSP kann Skripte blockieren und dazu führen, dass die Seite leer bleibt. Bei CSP-Fehlern installieren Sie das Add-on erneut über *Addons* oder starten Sie `opsiconfd` neu.
